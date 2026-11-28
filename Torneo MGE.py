@@ -1994,13 +1994,13 @@ elif seccion_menu == "Estadísticas":
                 if vueltas_ganador > 0 and vueltas_piloto < vueltas_minimas_75:
                     continue
                     
-                df_reg_p = df_p[(df_p["Vuelta"] > 2) & (~df_p["Vuelta"].isin(vueltas_pace_car))]
+                df_limpias_p = df_p[(df_p["Vuelta"] > 2) & (~df_p["Vuelta"].isin(vueltas_pace_car))]
                 
                 mejor_p = df_p["TiempoMs"].min() if not df_p.empty else float('inf')
-                prom_p = df_p["TiempoMs"].mean() if not df_p.empty else float('inf')
-                reg_p = df_reg_p["TiempoMs"].std() if not df_reg_p.empty and len(df_reg_p) > 1 else 0.0
+                prom_p = df_limpias_p["TiempoMs"].mean() if not df_limpias_p.empty else (df_p["TiempoMs"].mean() if not df_p.empty else float('inf'))
+                reg_p = df_limpias_p["TiempoMs"].std() if not df_limpias_p.empty and len(df_limpias_p) > 1 else 0.0
                 if pd.isna(reg_p): reg_p = 0.0
-                
+                                
                 resumen_pilotos.append({
                     "Piloto": p,
                     "MejorMs": mejor_p,
