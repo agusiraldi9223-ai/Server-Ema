@@ -151,19 +151,46 @@ PTS_POLE = 3
 PTS_FL = 1
 
 CAR_MODEL_MAPPING = {
-    'asm_m42026': 'BMW',
-    'asm_camaro2026': 'Camaro',
-    'asm_mustang2026': 'Mustang',
-    'asm_challenger2026': 'Challenger',
-    'asm_torino2026': 'Torino',
-    'asm_mercedes2026': 'Mercedes',
-    'asm_camry2026': 'Camry'
+    "tc2026_bmw_argsig": "BMW",
+    "asm_m42026": "BMW",
+    "bmw": "BMW",
+    "m4": "BMW",
+    "tc2026_chevrolet_argsig": "Chevrolet",
+    "asm_camaro2026": "Camaro",
+    "camaro": "Camaro",
+    "chevrolet": "Chevrolet",
+    "tc2026_ford_argsig": "Ford",
+    "asm_mustang2026": "Mustang",
+    "mustang": "Mustang",
+    "ford": "Ford",
+    "tc2026_dodge_argsig": "Dodge",
+    "asm_challenger2026": "Challenger",
+    "challenger": "Challenger",
+    "dodge": "Dodge",
+    "tc2026_torino_argsig": "Torino",
+    "asm_torino2026": "Torino",
+    "torino": "Torino",
+    "tc2026_mercedes_argsig": "Mercedes",
+    "asm_mercedes2026": "Mercedes",
+    "mercedes": "Mercedes",
+    "cle53": "Mercedes",
+    "tc2026_toyota_argsig": "Toyota",
+    "asm_camry2026": "Camry",
+    "camry": "Camry",
+    "toyota": "Toyota",
 }
 
 def obtener_modelo_legible(raw_model, nombre_piloto=""):
     if not raw_model:
-        return 'BMW'
-    return CAR_MODEL_MAPPING.get(raw_model, 'BMW')
+        return "Sin auto"
+    texto = str(raw_model).strip().lower()
+    if texto in CAR_MODEL_MAPPING:
+        return CAR_MODEL_MAPPING[texto]
+    for clave, marca in CAR_MODEL_MAPPING.items():
+        if clave in texto:
+            return marca
+    return str(raw_model).strip()
+    
 # --- UNIFICACIÓN MANUAL Y EXPLÍCITA DE PILOTOS ---
 # Izquierda (clave): variante exacta en minúsculas (sin tildes ni espacios extra)
 # Derecha (valor): nombre oficial que querés ver en TODAS las tablas y gráficos
