@@ -1180,25 +1180,28 @@ if seccion_menu == "Resumen General":
                 st.info("No hay datos disponibles para mostrar en el gráfico de clasificación.")
 # --- VISTA: COMPARATIVA DE TIEMPOS ---
 elif seccion_menu == "Comparativa de Tiempos":
+    import math
     st.subheader("📊 Comparativa Global de Tiempos por Evento")
     
     if datos_comparativa_tiempos:
         opciones_circuitos = ["Campeonato Completo"] + list(datos_comparativa_tiempos.keys())
         circuito_sel = st.selectbox("Seleccionar Circuito / Evento:", opciones_circuitos)
         
-              
         eventos_data = {"Clasificación": [], "Sprint": [], "Carrera": []}
+        eventos_excluidos_70 = {"Clasificación": [], "Sprint": [], "Carrera": []}
         
         if circuito_sel == "Campeonato Completo":
             st.markdown("### 📈 Resumen Global (Brecha Relativa Porcentual)")
+            st.caption("ℹ️ Ranking oficial filtrado con un mínimo del **70% de fechas disputadas** en cada sesión.")
             
-            # --- 1. PROCESAMIENTO ESTÁNDAR PARA CLASIFICACIÓN (COMO YA ESTABA) ---
+            # --- 1. PROCESAMIENTO ESTÁNDAR PARA CLASIFICACIÓN ---
             def procesar_campeonato_porcentual(tipo_sesion):
                 stats = {}
                 vuelta_base_referencia = None
+                fechas_validas = 0
                 
                 for circ, sesiones in datos_comparativa_tiempos.items():
-                    if tipo_sesion in sesiones:
+                    if tipo_sesion in sesiones and sesiones[tipo_sesion]:
                         items = sesiones[tipo_sesion]
                         lider_fecha_ms = None
                         
@@ -1221,41 +1224,54 @@ elif seccion_menu == "Comparativa de Tiempos":
                             if t_ms and t_ms > 0:
                                 if idx == 0:
                                     lider_fecha_ms = t_ms
+                                    fechas_validas += 1
                                     if vuelta_base_referencia is None:
                                         vuelta_base_referencia = t_ms
                                 
-                                pct_lider = (t_ms / lider_fecha_ms) * 100
-                                
-                                if p_nombre not in stats:
-                                    stats[p_nombre] = {"suma_pct": 0, "apariciones": 0, "mejor_t": t_ms}
-                                
-                                stats[p_nombre]["suma_pct"] += pct_lider
-                                stats[p_nombre]["apariciones"] += 1
-                                if t_ms < stats[p_nombre]["mejor_t"]:
-                                    stats[p_nombre]["mejor_t"] = t_ms
+                                if lider_fecha_ms:
+                                    pct_lider = (t_ms / lider_fecha_ms) * 100
+                                    
+                                    if p_nombre not in stats:
+                                        stats[p_nombre] = {"suma_pct": 0, "apariciones": 0, "mejor_t": t_ms}
+                                    
+                                    stats[p_nombre]["suma_pct"] += pct_lider
+                                    stats[p_nombre]["apariciones"] += 1
+                                    if t_ms < stats[p_nombre]["mejor_t"]:
+                                        stats[p_nombre]["mejor_t"] = t_ms
 
-                if not stats or not vuelta_base_referencia:
+                if not stats or not vuelta_base_referencia or fechas_validas == 0:
                     return None
 
-                ranking_global = []
+                min_fechas_req = max(1, math.ceil(fechas_validas * 0.70))
+                ranking_habilitados = []
+                ranking_menos_70 = []
+
                 for p, data in stats.items():
                     promedio_pct = data["suma_pct"] / data["apariciones"]
-                    ranking_global.append({
+                    item_p = {
                         "Piloto": p,
                         "PromedioPct": promedio_pct,
-                        "MejorTiempo": data["mejor_t"]
-                    })
+                        "MejorTiempo": data["mejor_t"],
+                        "Apariciones": data["apariciones"],
+                        "TotalFechas": fechas_validas
+                    }
+                    if data["apariciones"] >= min_fechas_req:
+                        ranking_habilitados.append(item_p)
+                    else:
+                        ranking_menos_70.append(item_p)
                 
-                ranking_global = sorted(ranking_global, key=lambda x: x["PromedioPct"])
-                return ranking_global, vuelta_base_referencia
+                ranking_habilitados = sorted(ranking_habilitados, key=lambda x: x["PromedioPct"])
+                ranking_menos_70 = sorted(ranking_menos_70, key=lambda x: x["PromedioPct"])
+                return ranking_habilitados, ranking_menos_70, vuelta_base_referencia
 
-            # --- 2. PROCESAMIENTO ESPECÍFICO PARA CARRERA (OPCIÓN 3: VUELTA RÁPIDA) ---
+            # --- 2. PROCESAMIENTO ESPECÍFICO PARA CARRERA (VUELTA RÁPIDA) ---
             def procesar_campeonato_vuelta_rapida_carrera():
                 stats = {}
                 vuelta_base_referencia = None
+                fechas_validas = 0
                 
                 for circ, sesiones in datos_comparativa_tiempos.items():
-                    if "Carrera" in sesiones:
+                    if "Carrera" in sesiones and sesiones["Carrera"]:
                         items = sesiones["Carrera"]
                         lider_fecha_ms = None
                         mejor_vuelta_fecha_piloto = {}
@@ -1282,11 +1298,11 @@ elif seccion_menu == "Comparativa de Tiempos":
                                     if vuelta_base_referencia is None:
                                         vuelta_base_referencia = t_ms
                                 
-                                # Nos quedamos estrictamente con la mejor vuelta rápida de CADA piloto en esta fecha
                                 if p_nombre not in mejor_vuelta_fecha_piloto or t_ms < mejor_vuelta_fecha_piloto[p_nombre]:
                                     mejor_vuelta_fecha_piloto[p_nombre] = t_ms
                         
-                        if lider_fecha_ms:
+                        if lider_fecha_ms and mejor_vuelta_fecha_piloto:
+                            fechas_validas += 1
                             for p_nombre, t_ms in mejor_vuelta_fecha_piloto.items():
                                 pct_lider = (t_ms / lider_fecha_ms) * 100
                                 
@@ -1298,76 +1314,105 @@ elif seccion_menu == "Comparativa de Tiempos":
                                 if t_ms < stats[p_nombre]["mejor_t"]:
                                     stats[p_nombre]["mejor_t"] = t_ms
 
-                if not stats or not vuelta_base_referencia:
+                if not stats or not vuelta_base_referencia or fechas_validas == 0:
                     return None
 
-                ranking_global = []
+                min_fechas_req = max(1, math.ceil(fechas_validas * 0.70))
+                ranking_habilitados = []
+                ranking_menos_70 = []
+
                 for p, data in stats.items():
                     promedio_pct = data["suma_pct"] / data["apariciones"]
-                    ranking_global.append({
+                    item_p = {
                         "Piloto": p,
                         "PromedioPct": promedio_pct,
-                        "MejorTiempo": data["mejor_t"]
-                    })
+                        "MejorTiempo": data["mejor_t"],
+                        "Apariciones": data["apariciones"],
+                        "TotalFechas": fechas_validas
+                    }
+                    if data["apariciones"] >= min_fechas_req:
+                        ranking_habilitados.append(item_p)
+                    else:
+                        ranking_menos_70.append(item_p)
                 
-                ranking_global = sorted(ranking_global, key=lambda x: x["PromedioPct"])
-                return ranking_global, vuelta_base_referencia
+                ranking_habilitados = sorted(ranking_habilitados, key=lambda x: x["PromedioPct"])
+                ranking_menos_70 = sorted(ranking_menos_70, key=lambda x: x["PromedioPct"])
+                return ranking_habilitados, ranking_menos_70, vuelta_base_referencia
 
-            # Llenar Clasificación (Se mantiene igual)
+            # Llenar Clasificación
             res_clasif = procesar_campeonato_porcentual("Clasificación")
             if res_clasif:
-                ranking_clasif_global, base_q = res_clasif
-                lider_pct_q = ranking_clasif_global[0]["PromedioPct"]
-                
-                for idx, item in enumerate(ranking_clasif_global):
-                    pos_num = idx + 1
-                    p_nombre = item["Piloto"]
-                    prom_pct = item["PromedioPct"]
+                ranking_clasif_global, excluidos_q, base_q = res_clasif
+                if ranking_clasif_global:
+                    lider_pct_q = ranking_clasif_global[0]["PromedioPct"]
+                    for idx, item in enumerate(ranking_clasif_global):
+                        pos_num = idx + 1
+                        p_nombre = item["Piloto"]
+                        prom_pct = item["PromedioPct"]
+                        part_txt = f"({item['Apariciones']}/{item['TotalFechas']} fechas)"
+                        
+                        if pos_num == 1:
+                            dif_txt = f"Líder · {part_txt}"
+                            t_est = base_q
+                        else:
+                            dif_pct_neta = prom_pct - lider_pct_q
+                            t_est = base_q + (base_q * (dif_pct_neta / 100))
+                            dif_txt = f"+{(t_est - base_q)/1000:.3f}s (Promedio) · {part_txt}"
+                        
+                        eventos_data["Clasificación"].append({
+                            "Pos": f"#{pos_num} — {p_nombre}",
+                            "Tiempo": convertir_ms_a_minutos(int(t_est)),
+                            "Dif": dif_txt
+                        })
                     
-                    if pos_num == 1:
-                        dif_txt = "Líder"
-                        t_est = base_q
-                    else:
-                        dif_pct_neta = prom_pct - lider_pct_q
+                    for item in excluidos_q:
+                        dif_pct_neta = item["PromedioPct"] - lider_pct_q
                         t_est = base_q + (base_q * (dif_pct_neta / 100))
-                        dif_txt = f"+{(t_est - base_q)/1000:.3f}s (Promedio)"
-                    
-                    t_formato = convertir_ms_a_minutos(int(t_est))
-                    eventos_data["Clasificación"].append({
-                        "Pos": f"#{pos_num} — {p_nombre}",
-                        "Tiempo": t_formato,
-                        "Dif": dif_txt
-                    })
+                        part_txt = f"({item['Apariciones']}/{item['TotalFechas']} fechas)"
+                        eventos_excluidos_70["Clasificación"].append({
+                            "Pos": item["Piloto"],
+                            "Tiempo": convertir_ms_a_minutos(int(t_est)),
+                            "Dif": f"{(t_est - base_q)/1000:+.3f}s · {part_txt}"
+                        })
 
-            # Llenar Carrera (Aplicando Opción 3: en referencia al récord de vuelta)
+            # Llenar Carrera
             res_carrera = procesar_campeonato_vuelta_rapida_carrera()
             if res_carrera:
-                ranking_carrera_global, base_c = res_carrera
-                lider_pct_c = ranking_carrera_global[0]["PromedioPct"]
-                
-                for idx, item in enumerate(ranking_carrera_global):
-                    pos_num = idx + 1
-                    p_nombre = item["Piloto"]
-                    prom_pct_c = item["PromedioPct"]
-                    
-                    if pos_num == 1:
-                        dif_txt = "Líder (Récord)"
-                        t_est = base_c
-                    else:
-                        dif_pct_neta_c = prom_pct_c - lider_pct_c
+                ranking_carrera_global, excluidos_c, base_c = res_carrera
+                if ranking_carrera_global:
+                    lider_pct_c = ranking_carrera_global[0]["PromedioPct"]
+                    for idx, item in enumerate(ranking_carrera_global):
+                        pos_num = idx + 1
+                        p_nombre = item["Piloto"]
+                        prom_pct_c = item["PromedioPct"]
+                        part_txt = f"({item['Apariciones']}/{item['TotalFechas']} fechas)"
+                        
+                        if pos_num == 1:
+                            dif_txt = f"Líder (Récord) · {part_txt}"
+                            t_est = base_c
+                        else:
+                            dif_pct_neta_c = prom_pct_c - lider_pct_c
+                            t_est = base_c + (base_c * (dif_pct_neta_c / 100))
+                            dif_txt = f"+{(t_est - base_c)/1000:.3f}s (Promedio Global) · {part_txt}"
+                        
+                        eventos_data["Carrera"].append({
+                            "Pos": f"#{pos_num} — {p_nombre}",
+                            "Tiempo": convertir_ms_a_minutos(int(t_est)),
+                            "Dif": dif_txt
+                        })
+
+                    for item in excluidos_c:
+                        dif_pct_neta_c = item["PromedioPct"] - lider_pct_c
                         t_est = base_c + (base_c * (dif_pct_neta_c / 100))
-                        dif_txt = f"+{(t_est - base_c)/1000:.3f}s (Promedio Global)"
-                    
-                    t_formato = convertir_ms_a_minutos(int(t_est))
-                    eventos_data["Carrera"].append({
-                        "Pos": f"#{pos_num} — {p_nombre}",
-                        "Tiempo": t_formato,
-                        "Dif": dif_txt
-                    })
+                        part_txt = f"({item['Apariciones']}/{item['TotalFechas']} fechas)"
+                        eventos_excluidos_70["Carrera"].append({
+                            "Pos": item["Piloto"],
+                            "Tiempo": convertir_ms_a_minutos(int(t_est)),
+                            "Dif": f"{(t_est - base_c)/1000:+.3f}s · {part_txt}"
+                        })
         else:
             eventos_data = copy.deepcopy(datos_comparativa_tiempos.get(circuito_sel, {"Clasificación": [], "Sprint": [], "Carrera": []}))
             
-        # Mantenemos las 3 columnas idénticas
         cols = st.columns(3)
         tipos_sesion = ["Clasificación", "Sprint", "Carrera"]
         for i, tipo in enumerate(tipos_sesion):
@@ -1381,6 +1426,12 @@ elif seccion_menu == "Comparativa de Tiempos":
                         st.info(f"**{reg['Pos']}**\n\n⏱️ `{reg['Tiempo']}` | 🕒 {reg['Dif']}")
                 else:
                     st.info(f"No hay datos de {tipo} cargados.")
+                
+                excluidos = eventos_excluidos_70.get(tipo, [])
+                if circuito_sel == "Campeonato Completo" and excluidos:
+                    with st.expander(f"👀 Pilotos con <70% de fechas ({len(excluidos)})"):
+                        for reg_ex in excluidos:
+                            st.caption(f"**{reg_ex['Pos']}** — `{reg_ex['Tiempo']}` ({reg_ex['Dif']})")
     else:
         st.info("Sube archivos de Clasificación, Sprint o Carrera para ver la comparativa.")
 
